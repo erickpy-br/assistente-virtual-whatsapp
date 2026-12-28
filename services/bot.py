@@ -7,9 +7,12 @@ Na parte 2, o prompt final junta quatro peças:
 2. Contexto do RAG: trechos dos documentos da empresa parecidos com a
    pergunta (services/rag.py). É a "cola" que a IA consulta — RAG não
    treina o modelo, só aumenta o contexto da pergunta.
-3. Histórico: as últimas mensagens da conversa (services/waha.py), para
-   a IA entender "e no sábado?" depois de falar de entrega. O modelo não
-   tem memória própria: a memória é esse texto que colamos no prompt.
+3. Histórico: as últimas mensagens da conversa, guardadas no nosso
+   SQLite (services/history.py) e entregues prontas para esta função,
+   para a IA entender "e no sábado?" depois de falar de entrega. O
+   modelo não tem memória própria: a memória é esse texto no prompt.
+   (Na parte 2 o histórico era buscado na API do WAHA; na Cloud API não
+   existe essa busca, então o histórico virou nosso — nos dois canais.)
 4. Pergunta atual do cliente.
 
 Contexto e histórico são opcionais: sem documentos indexados, sem chave
@@ -24,7 +27,6 @@ import logging
 import os
 
 from services.rag import retrieve_context
-from services.waha import fetch_history
 
 logger = logging.getLogger("wpp_bot")
 
@@ -68,11 +70,11 @@ def _human_template() -> str:
     )
 
 
-def ai_reply(message: str, chat_id: str | None = None, session: str | None = None) -> str | None:
+def ai_reply(message: str, history_text: str = "") -> str | None:
     """Resposta da IA para um texto livre, ou None se a IA estiver desligada.
 
-    `chat_id`/`session` servem para buscar o histórico da conversa; sem
-    eles, a IA responde sem memória (útil nos testes).
+    `history_text` é o histórico já formatado (services/history.py);
+    vazio = IA responde sem memória (útil nos testes).
     Erros da API da Groq são propagados para quem chamou tratar.
     """
     api_key = os.getenv("GROQ_API_KEY", "").strip()
@@ -82,10 +84,7 @@ def ai_reply(message: str, chat_id: str | None = None, session: str | None = Non
     # Contexto (RAG) e histórico nunca quebram a resposta: as duas
     # funções devolvem "" quando algo falta ou falha.
     contexto = retrieve_context(message) or "(nenhum documento consultado)"
-    historico = ""
-    if chat_id and session:
-        historico = fetch_history(chat_id, session, current_message=message)
-    historico = historico or "(início da conversa)"
+    historico = (history_text or "").strip() or "(início da conversa)"
 
     # Imports aqui dentro: sem chave, o app nem precisa carregar o
     # LangChain, e os testes conseguem rodar sem a IA de verdade.

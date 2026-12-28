@@ -1,4 +1,7 @@
-"""Testes da parte 2: RAG, histórico e "digitando..." (sem rede).
+"""Testes herdados da parte 2: RAG, histórico WAHA e "digitando..." (sem rede).
+
+O bot agora usa o histórico próprio (services/history.py, testado em
+test_cloud.py); o fetch_history do WAHA segue no código e testado aqui.
 
 Os embeddings de verdade vêm da API do Hugging Face; aqui usamos um
 embedding fake determinístico (contagem de palavras) que imita a ideia
@@ -165,11 +168,10 @@ def test_prompt_recebe_contexto_do_rag_e_historico(monkeypatch):
     captured = {}
     _fake_groq(monkeypatch, captured)
     monkeypatch.setattr(bot_module, "retrieve_context", lambda q: "[trecho de faq.txt]\nEntrega no sábado até 14h.")
-    monkeypatch.setattr(
-        bot_module, "fetch_history",
-        lambda chat_id, session, current_message="": "Cliente: vocês entregam?\nAtendente: Entregamos sim.",
+    resposta = bot_module.ai_reply(
+        "e no sábado?",
+        history_text="Cliente: vocês entregam?\nAtendente: Entregamos sim.",
     )
-    resposta = bot_module.ai_reply("e no sábado?", chat_id="5511@c.us", session="default")
     assert resposta == "Resposta da IA falsa."
     assert "Entrega no sábado até 14h." in captured["prompt"]
     assert "Cliente: vocês entregam?" in captured["prompt"]
@@ -247,6 +249,7 @@ def test_typing_com_erro_nao_levanta(monkeypatch):
 
 # ---------------------------------------------- integração com o webhook
 def test_menu_continua_sem_ia_e_sem_typing(client, sent, monkeypatch):
+    monkeypatch.setenv("CHANNEL", "waha")
     monkeypatch.setenv("GROQ_API_KEY", "chave-falsa-de-teste")
     chamadas = []
     monkeypatch.setattr("app.start_typing", lambda *a: chamadas.append("typing"))
@@ -258,11 +261,12 @@ def test_menu_continua_sem_ia_e_sem_typing(client, sent, monkeypatch):
 
 
 def test_texto_livre_mostra_typing_e_chama_ia_com_historico(client, sent, monkeypatch):
+    monkeypatch.setenv("CHANNEL", "waha")
     monkeypatch.setenv("GROQ_API_KEY", "chave-falsa-de-teste")
     eventos = []
 
-    def fake_ai(message, chat_id=None, session=None):
-        eventos.append(("ia", message, chat_id, session))
+    def fake_ai(message, history_text=""):
+        eventos.append(("ia", message, history_text))
         return "Entregamos no sábado até às 14h."
 
     monkeypatch.setattr("app.start_typing", lambda c, s: eventos.append(("start", c)))
@@ -271,11 +275,12 @@ def test_texto_livre_mostra_typing_e_chama_ia_com_historico(client, sent, monkey
     response = post_webhook(client, body="vocês entregam no sábado?")
     assert response.status_code == 200
     assert [e[0] for e in eventos] == ["start", "ia", "stop"]
-    assert eventos[1][2].endswith("@c.us") and eventos[1][3] == "default"
+    assert eventos[1][2] == ""  # primeira conversa: sem histórico ainda
     assert sent_text(sent) == "Entregamos no sábado até às 14h."
 
 
 def test_sem_chave_da_groq_nao_finge_typing(client, sent, monkeypatch):
+    monkeypatch.setenv("CHANNEL", "waha")
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     eventos = []
     monkeypatch.setattr("app.start_typing", lambda *a: eventos.append("typing"))

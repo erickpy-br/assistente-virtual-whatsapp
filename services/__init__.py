@@ -1,1 +1,1 @@
-"""Serviços do bot: menu de atendimento, cliente WAHA e bot de IA."""
+"""Serviços do bot: menu, IA, RAG, histórico e os canais cloud/waha."""

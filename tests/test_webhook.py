@@ -12,10 +12,16 @@ import requests
 from conftest import post_webhook, sent_text
 
 
+@pytest.fixture(autouse=True)
+def canal_waha(monkeypatch):
+    # Estes testes são do canal WAHA (parte 2): o padrão agora é cloud.
+    monkeypatch.setenv("CHANNEL", "waha")
+
+
 def test_health(client):
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.get_json() == {"status": "ok"}
+    assert response.get_json() == {"status": "ok", "channel": "waha"}
 
 
 def test_hmac_invalido_e_rejeitado(client, sent):
@@ -65,9 +71,9 @@ def test_menu_responde(client, sent, body, trecho_esperado):
 
 
 def test_texto_livre_vai_para_a_ia(client, sent, monkeypatch):
-    # Parte 2: a IA recebe também chat_id/session (para o histórico) e o
-    # app mostra "digitando..." — aqui fingimos o typing para ele não
-    # poluir a captura do envio.
+    # A IA recebe o histórico já formatado (SQLite nosso) e o app mostra
+    # "digitando..." — aqui fingimos o typing para ele não poluir a
+    # captura do envio.
     monkeypatch.setenv("GROQ_API_KEY", "chave-falsa-de-teste")
     monkeypatch.setattr("app.start_typing", lambda *a: None)
     monkeypatch.setattr("app.stop_typing", lambda *a: None)
@@ -77,10 +83,9 @@ def test_texto_livre_vai_para_a_ia(client, sent, monkeypatch):
     response = post_webhook(client, body="vocês fazem entrega no sábado?")
 
     assert response.status_code == 200
+    # Histórico agora é nosso (SQLite): primeira conversa = histórico vazio.
     fake_ai.assert_called_once_with(
-        "vocês fazem entrega no sábado?",
-        chat_id="5511999999999@c.us",
-        session="default",
+        "vocês fazem entrega no sábado?", history_text=""
     )
     assert sent_text(sent) == "Resposta gerada pela IA."
 

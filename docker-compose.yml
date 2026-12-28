@@ -1,20 +1,9 @@
+# Modo cloud (padrão, oficial): sobe SÓ a api — a Meta hospeda o WhatsApp.
+#   docker compose up --build -d
+# Modo waha (não oficial, partes 1/2): CHANNEL=waha no .env e suba com o
+# profile, que é o que liga o container do WAHA:
+#   docker compose --profile waha up --build -d
 services:
-  waha:
-    image: devlikeapro/waha:latest
-    container_name: wpp_bot_waha
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:3000:3000"
-    volumes:
-      - ./sessions:/app/.sessions
-    environment:
-      WAHA_API_KEY: ${WAHA_API_KEY:?Defina WAHA_API_KEY no arquivo .env}
-      WAHA_DASHBOARD_USERNAME: ${WAHA_DASHBOARD_USERNAME:?Defina WAHA_DASHBOARD_USERNAME no arquivo .env}
-      WAHA_DASHBOARD_PASSWORD: ${WAHA_DASHBOARD_PASSWORD:?Defina WAHA_DASHBOARD_PASSWORD no arquivo .env}
-      WHATSAPP_HOOK_URL: http://api:5000/chatbot/webhook/
-      WHATSAPP_HOOK_EVENTS: message
-      WHATSAPP_HOOK_HMAC_KEY: ${WAHA_WEBHOOK_SECRET:?Defina WAHA_WEBHOOK_SECRET no arquivo .env}
-
   api:
     build:
       context: .
@@ -22,22 +11,35 @@ services:
     container_name: wpp_bot_api
     restart: unless-stopped
     ports:
+      # Só localhost: quem expõe para a internet é o túnel (teste) ou o
+      # reverse proxy HTTPS (produção), nunca a porta crua.
       - "127.0.0.1:5000:5000"
     environment:
+      CHANNEL: ${CHANNEL:-cloud}
+      # --- Meta / Cloud API ---
+      META_ACCESS_TOKEN: ${META_ACCESS_TOKEN:-}
+      META_PHONE_NUMBER_ID: ${META_PHONE_NUMBER_ID:-}
+      META_WABA_ID: ${META_WABA_ID:-}
+      META_VERIFY_TOKEN: ${META_VERIFY_TOKEN:-}
+      META_APP_SECRET: ${META_APP_SECRET:-}
+      GRAPH_API_VERSION: ${GRAPH_API_VERSION:-v27.0}
+      REOPEN_TEMPLATE_NAME: ${REOPEN_TEMPLATE_NAME:-}
+      REOPEN_TEMPLATE_LANGUAGE: ${REOPEN_TEMPLATE_LANGUAGE:-pt_BR}
+      REOPEN_TEMPLATE_PARAMS: ${REOPEN_TEMPLATE_PARAMS:-}
+      NON_TEXT_REPLY: ${NON_TEXT_REPLY:-}
+      # --- WAHA (só usado com CHANNEL=waha) ---
       WAHA_BASE_URL: http://waha:3000
-      WAHA_API_KEY: ${WAHA_API_KEY:?Defina WAHA_API_KEY no arquivo .env}
+      WAHA_API_KEY: ${WAHA_API_KEY:-}
       WAHA_SESSION: ${WAHA_SESSION:-default}
-      WEBHOOK_HMAC_SECRET: ${WAHA_WEBHOOK_SECRET:?Defina WAHA_WEBHOOK_SECRET no arquivo .env}
+      WEBHOOK_HMAC_SECRET: ${WAHA_WEBHOOK_SECRET:-}
+      # --- Empresa / IA / RAG ---
       COMPANY_NAME: ${COMPANY_NAME:-Minha empresa}
       COMPANY_DESCRIPTION: ${COMPANY_DESCRIPTION:-Conte aqui o que sua empresa faz.}
       COMPANY_HOURS: ${COMPANY_HOURS:-Segunda a sexta, das 9h às 18h.}
       COMPANY_SERVICES: ${COMPANY_SERVICES:-Informe aqui os produtos ou serviços.}
-      # IA (parte 1): sem GROQ_API_KEY o bot responde só com o menu/fallback.
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
       AI_SYSTEM_PROMPT: ${AI_SYSTEM_PROMPT:-}
-      # RAG (parte 2): sem HUGGINGFACEHUB_API_TOKEN a IA responde sem
-      # consultar os documentos, como na parte 1.
       HUGGINGFACEHUB_API_TOKEN: ${HUGGINGFACEHUB_API_TOKEN:-}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}
       RAG_TOP_K: ${RAG_TOP_K:-4}
@@ -47,17 +49,35 @@ services:
       DATA_DIR: /app/data
       CHROMA_DIR: /app/chroma_data
     volumes:
-      # data/ = documentos da empresa (PDF/TXT/CSV) + SQLite de dedupe.
+      # data/ = documentos da empresa (PDF/TXT/CSV) + SQLite de dedupe e
+      # de histórico/janela de 24h. Persistente: sobrevive a rebuild e a
+      # "docker compose down". Faça backup desta pasta (é dado de cliente).
       - ./data:/app/data
       # Banco vetorial do Chroma: volume nomeado, sobrevive a rebuild.
       - chroma_data:/app/chroma_data
-    depends_on:
-      - waha
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health')"]
       interval: 30s
       timeout: 5s
       retries: 3
+
+  # WAHA só sobe com --profile waha. No modo cloud ele nem é criado.
+  waha:
+    image: devlikeapro/waha:latest
+    container_name: wpp_bot_waha
+    restart: unless-stopped
+    profiles: ["waha"]
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./sessions:/app/.sessions
+    environment:
+      WAHA_API_KEY: ${WAHA_API_KEY:-}
+      WAHA_DASHBOARD_USERNAME: ${WAHA_DASHBOARD_USERNAME:-admin}
+      WAHA_DASHBOARD_PASSWORD: ${WAHA_DASHBOARD_PASSWORD:-}
+      WHATSAPP_HOOK_URL: http://api:5000/chatbot/webhook/
+      WHATSAPP_HOOK_EVENTS: message
+      WHATSAPP_HOOK_HMAC_KEY: ${WAHA_WEBHOOK_SECRET:-}
 
 volumes:
   chroma_data:
