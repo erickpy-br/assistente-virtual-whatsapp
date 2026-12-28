@@ -1,5 +1,9 @@
 .env
-data/
+# data/ guarda o SQLite e os documentos reais da empresa: fora do Git.
+# Só o FAQ fictício de exemplo é versionado.
+data/*
+!data/faq-exemplo.txt
+chroma_data/
 sessions/
 __pycache__/
 *.py[cod]

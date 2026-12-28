@@ -65,13 +65,23 @@ def test_menu_responde(client, sent, body, trecho_esperado):
 
 
 def test_texto_livre_vai_para_a_ia(client, sent, monkeypatch):
+    # Parte 2: a IA recebe também chat_id/session (para o histórico) e o
+    # app mostra "digitando..." — aqui fingimos o typing para ele não
+    # poluir a captura do envio.
+    monkeypatch.setenv("GROQ_API_KEY", "chave-falsa-de-teste")
+    monkeypatch.setattr("app.start_typing", lambda *a: None)
+    monkeypatch.setattr("app.stop_typing", lambda *a: None)
     fake_ai = MagicMock(return_value="Resposta gerada pela IA.")
     monkeypatch.setattr("app.ai_reply", fake_ai)
 
     response = post_webhook(client, body="vocês fazem entrega no sábado?")
 
     assert response.status_code == 200
-    fake_ai.assert_called_once_with("vocês fazem entrega no sábado?")
+    fake_ai.assert_called_once_with(
+        "vocês fazem entrega no sábado?",
+        chat_id="5511999999999@c.us",
+        session="default",
+    )
     assert sent_text(sent) == "Resposta gerada pela IA."
 
 
@@ -84,6 +94,9 @@ def test_texto_livre_sem_chave_usa_fallback(client, sent, monkeypatch):
 
 
 def test_erro_da_ia_usa_fallback_sem_quebrar(client, sent, monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "chave-falsa-de-teste")
+    monkeypatch.setattr("app.start_typing", lambda *a: None)
+    monkeypatch.setattr("app.stop_typing", lambda *a: None)
     fake_ai = MagicMock(side_effect=RuntimeError("Groq fora do ar"))
     monkeypatch.setattr("app.ai_reply", fake_ai)
 

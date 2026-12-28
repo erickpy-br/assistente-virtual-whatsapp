@@ -1,0 +1,9 @@
+# Nada disso entra na imagem: segredo e sessão ficam só no seu PC,
+# e data/chroma entram pelos volumes do docker-compose.
+.env
+sessions/
+data/
+chroma_data/
+.venv/
+__pycache__/
+.pytest_cache/

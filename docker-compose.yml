@@ -36,9 +36,21 @@ services:
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
       AI_SYSTEM_PROMPT: ${AI_SYSTEM_PROMPT:-}
+      # RAG (parte 2): sem HUGGINGFACEHUB_API_TOKEN a IA responde sem
+      # consultar os documentos, como na parte 1.
+      HUGGINGFACEHUB_API_TOKEN: ${HUGGINGFACEHUB_API_TOKEN:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}
+      RAG_TOP_K: ${RAG_TOP_K:-4}
+      CHUNK_SIZE: ${CHUNK_SIZE:-1000}
+      CHUNK_OVERLAP: ${CHUNK_OVERLAP:-150}
+      HISTORY_LIMIT: ${HISTORY_LIMIT:-10}
       DATA_DIR: /app/data
+      CHROMA_DIR: /app/chroma_data
     volumes:
+      # data/ = documentos da empresa (PDF/TXT/CSV) + SQLite de dedupe.
       - ./data:/app/data
+      # Banco vetorial do Chroma: volume nomeado, sobrevive a rebuild.
+      - chroma_data:/app/chroma_data
     depends_on:
       - waha
     healthcheck:
@@ -46,3 +58,6 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+
+volumes:
+  chroma_data:

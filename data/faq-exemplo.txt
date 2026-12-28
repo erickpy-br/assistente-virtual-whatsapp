@@ -1,0 +1,34 @@
+FAQ DE EXEMPLO — EMPRESA FICTÍCIA (troque pelos dados reais da sua empresa)
+
+Este arquivo existe só para você testar o RAG da parte 2 de cara: as
+respostas abaixo NÃO estão no menu nem nos COMPANY_* do .env, então se o
+bot responder certo, é porque ele leu este documento. Depois do teste,
+apague este arquivo, coloque os documentos reais da empresa nesta pasta
+(data/) e rode a ingestão de novo.
+
+Entregas
+Fazemos entregas de segunda a sábado. No sábado, as entregas acontecem
+somente no período da manhã, até às 14h. O prazo padrão de entrega é de
+2 dias úteis após a confirmação do pedido. Para pedidos acima de
+R$ 150,00, o frete é grátis dentro da cidade.
+
+Trocas e devoluções
+Você pode trocar ou devolver qualquer produto em até 30 dias corridos
+após o recebimento, desde que ele esteja sem uso e na embalagem
+original. O reembolso é feito em até 5 dias úteis depois que o produto
+chega de volta ao nosso estoque.
+
+Formas de pagamento
+Aceitamos Pix, cartão de crédito em até 3 vezes sem juros e boleto
+bancário. No Pix, você ganha 5% de desconto sobre o valor total do
+pedido. Não aceitamos pagamento na entrega.
+
+Garantia
+Todos os produtos têm garantia de 12 meses contra defeitos de
+fabricação. Para acionar a garantia, guarde a nota fiscal e fale com a
+equipe pelo WhatsApp escrevendo a palavra equipe.
+
+Encomendas especiais
+Trabalhamos com encomendas especiais para festas e eventos, com pedido
+mínimo de 20 unidades e antecedência de pelo menos 7 dias. Para
+encomendas acima de 100 unidades, oferecemos 10% de desconto.

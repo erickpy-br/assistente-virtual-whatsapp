@@ -8,8 +8,11 @@ Fluxo de uma mensagem:
 4. Deduplicamos pelo ID da mensagem no SQLite: se o WAHA reenviar o mesmo
    evento, não respondemos duas vezes.
 5. Escolhemos a resposta: menu por palavras-chave (oi/1/2/3/equipe);
-   texto livre vai para a IA (services/bot.py) quando há GROQ_API_KEY;
-   sem IA ou com erro dela, usamos a resposta de fallback do menu.
+   texto livre vai para a IA (services/bot.py) quando há GROQ_API_KEY —
+   na parte 2, com contexto dos documentos (RAG) e histórico da conversa,
+   e mostrando "digitando..." enquanto a IA pensa. Menu responde direto,
+   sem IA e sem "digitando...". Sem IA ou com erro dela, usamos a
+   resposta de fallback do menu.
 6. Enviamos a resposta de volta pela API do WAHA (services/waha.py).
 """
 
@@ -27,7 +30,7 @@ from flask import Flask, jsonify, request
 
 from services.bot import ai_reply
 from services.menu import FALLBACK_REPLY, get_setting, menu_reply
-from services.waha import send_text
+from services.waha import send_text, start_typing, stop_typing
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper())
 logger = logging.getLogger("wpp_bot")
@@ -54,22 +57,32 @@ def verify_webhook_signature(raw_body: bytes, signature: str) -> bool:
     return hmac.compare_digest(expected, signature.strip().lower())
 
 
-def build_reply(message: str) -> str:
+def build_reply(message: str, chat_id: str | None = None, session: str | None = None) -> str:
     """Resposta final para uma mensagem: menu, IA ou fallback.
 
-    Mantém o comportamento original do menu; a novidade da parte 1 é que
-    texto livre (que antes caía direto no fallback) agora tenta a IA antes.
+    Menu responde direto, sem IA. Texto livre vai para a IA (com RAG e
+    histórico, parte 2) mostrando "digitando..." enquanto ela pensa —
+    mas só quando a IA está ligada; sem GROQ_API_KEY, cai no fallback
+    sem fingir que está digitando.
     """
     reply = menu_reply(message)
     if reply is not None:
         return reply
+    if not os.getenv("GROQ_API_KEY", "").strip():
+        return FALLBACK_REPLY
+    typing = bool(chat_id and session)
+    if typing:
+        start_typing(chat_id, session)
     try:
-        reply = ai_reply(message)
+        reply = ai_reply(message, chat_id=chat_id, session=session)
     except Exception:
         # IA fora do ar, chave inválida, limite estourado... nada disso pode
         # derrubar o webhook: o cliente recebe o fallback e o erro fica no log.
         logger.exception("Falha ao gerar resposta com a IA; usando fallback")
         reply = None
+    finally:
+        if typing:
+            stop_typing(chat_id, session)
     return reply or FALLBACK_REPLY
 
 
@@ -120,7 +133,7 @@ def create_app() -> Flask:
             if cursor.rowcount == 0:
                 return jsonify({"status": "duplicate"}), 200
 
-            reply = build_reply(message)
+            reply = build_reply(message, chat_id=chat_id, session=session)
             send_text(chat_id, reply, session)
             db.execute("UPDATE processed_messages SET status = 'sent' WHERE message_id = ?", (message_id,))
             db.commit()

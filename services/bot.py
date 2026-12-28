@@ -1,25 +1,30 @@
-"""Bot de IA da parte 1: LangChain + Groq (modelo Llama).
+"""Bot de IA: LangChain + Groq, agora com RAG e memória (parte 2).
 
-Como funciona, em três peças (a "chain" do LangChain):
+Na parte 1, o prompt era só: instrução de comportamento + pergunta.
+Na parte 2, o prompt final junta quatro peças:
 
-1. Prompt: o texto de instrução (quem o bot é) + a pergunta do cliente.
-2. Modelo: o ChatGroq, que manda o prompt para a API da Groq.
-3. Parser: transforma a resposta do modelo em texto puro.
+1. Sistema: quem o bot é e as regras (não inventar, ser curto...).
+2. Contexto do RAG: trechos dos documentos da empresa parecidos com a
+   pergunta (services/rag.py). É a "cola" que a IA consulta — RAG não
+   treina o modelo, só aumenta o contexto da pergunta.
+3. Histórico: as últimas mensagens da conversa (services/waha.py), para
+   a IA entender "e no sábado?" depois de falar de entrega. O modelo não
+   tem memória própria: a memória é esse texto que colamos no prompt.
+4. Pergunta atual do cliente.
 
-Nesta parte o bot NÃO tem memória: cada mensagem é respondida sozinha,
-sem lembrar das anteriores. Memória e RAG (responder usando documentos)
-são a parte 2 do projeto.
-
-Se a chave GROQ_API_KEY não estiver configurada, `ai_reply` devolve None
-e o app usa a resposta de fallback do menu. Se a IA der erro (rede, limite
-da conta etc.), a exceção sobe para o app.py, que também cai no fallback —
-o webhook nunca quebra por causa da IA.
+Contexto e histórico são opcionais: sem documentos indexados, sem chave
+do Hugging Face ou sem histórico, as seções vêm vazias e a IA responde
+como na parte 1. Sem GROQ_API_KEY, `ai_reply` devolve None e o app usa
+o fallback do menu, igualzinho à parte 1.
 """
 
 from __future__ import annotations
 
 import logging
 import os
+
+from services.rag import retrieve_context
+from services.waha import fetch_history
 
 logger = logging.getLogger("wpp_bot")
 
@@ -44,21 +49,43 @@ def _system_prompt() -> str:
         f"Horário de atendimento: {hours}\n"
         f"Produtos e serviços: {services}\n"
         "Responda de forma curta, educada e direta. Use apenas as "
-        "informações acima: se não souber algo (preço, prazo, estoque), "
-        "diga que não tem essa informação e sugira escrever *equipe* para "
-        "falar com uma pessoa. Nunca invente dados da empresa."
+        "informações acima e os trechos de documentos que vierem no "
+        "contexto: se não souber algo (preço, prazo, estoque), diga que "
+        "não tem essa informação e sugira escrever *equipe* para falar "
+        "com uma pessoa. Nunca invente dados da empresa."
     )
 
 
-def ai_reply(message: str) -> str | None:
+def _human_template() -> str:
+    """Molde da mensagem que vai para a IA: contexto + histórico + pergunta."""
+    return (
+        "Trechos dos documentos da empresa que podem ajudar na resposta:\n"
+        "{contexto}\n\n"
+        "Últimas mensagens desta conversa:\n"
+        "{historico}\n\n"
+        "Pergunta atual do cliente:\n"
+        "{pergunta}"
+    )
+
+
+def ai_reply(message: str, chat_id: str | None = None, session: str | None = None) -> str | None:
     """Resposta da IA para um texto livre, ou None se a IA estiver desligada.
 
-    A IA é considerada desligada quando GROQ_API_KEY está vazia.
+    `chat_id`/`session` servem para buscar o histórico da conversa; sem
+    eles, a IA responde sem memória (útil nos testes).
     Erros da API da Groq são propagados para quem chamou tratar.
     """
     api_key = os.getenv("GROQ_API_KEY", "").strip()
     if not api_key:
         return None
+
+    # Contexto (RAG) e histórico nunca quebram a resposta: as duas
+    # funções devolvem "" quando algo falta ou falha.
+    contexto = retrieve_context(message) or "(nenhum documento consultado)"
+    historico = ""
+    if chat_id and session:
+        historico = fetch_history(chat_id, session, current_message=message)
+    historico = historico or "(início da conversa)"
 
     # Imports aqui dentro: sem chave, o app nem precisa carregar o
     # LangChain, e os testes conseguem rodar sem a IA de verdade.
@@ -76,12 +103,14 @@ def ai_reply(message: str) -> str | None:
     prompt = ChatPromptTemplate.from_messages(
         [
             ("system", _system_prompt()),
-            ("human", "{pergunta}"),
+            ("human", _human_template()),
         ]
     )
     # A chain: prompt -> modelo -> texto puro.
     chain = prompt | model | StrOutputParser()
-    answer = chain.invoke({"pergunta": message})
+    answer = chain.invoke(
+        {"contexto": contexto, "historico": historico, "pergunta": message}
+    )
     answer = (answer or "").strip()
     if not answer:
         logger.warning("IA devolveu resposta vazia; usando fallback")

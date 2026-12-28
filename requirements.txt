@@ -1,7 +1,15 @@
 # Dependências de runtime (só o que o código importa de verdade).
-# As dependências indiretas (Werkzeug, Jinja2, groq etc.) o pip resolve sozinho.
+# As dependências indiretas (Werkzeug, Jinja2, groq, chromadb etc.) o pip
+# resolve sozinho. Aviso: o chromadb é pesado, então a imagem do Docker da
+# parte 2 fica bem maior e o primeiro build demora mais que o da parte 1.
 Flask>=3.0,<4.0
 requests>=2.32,<3.0
 gunicorn>=23.0,<24.0
 langchain-core>=0.3,<2.0
 langchain-groq>=0.2,<2.0
+# --- Parte 2: RAG ---
+langchain-text-splitters>=0.3,<2.0
+langchain-community>=0.3,<2.0
+langchain-chroma>=0.2,<2.0
+langchain-huggingface>=0.1,<2.0
+pypdf>=4.0,<7.0
