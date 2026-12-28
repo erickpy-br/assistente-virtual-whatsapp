@@ -1,0 +1,48 @@
+services:
+  waha:
+    image: devlikeapro/waha:latest
+    container_name: wpp_bot_waha
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./sessions:/app/.sessions
+    environment:
+      WAHA_API_KEY: ${WAHA_API_KEY:?Defina WAHA_API_KEY no arquivo .env}
+      WAHA_DASHBOARD_USERNAME: ${WAHA_DASHBOARD_USERNAME:?Defina WAHA_DASHBOARD_USERNAME no arquivo .env}
+      WAHA_DASHBOARD_PASSWORD: ${WAHA_DASHBOARD_PASSWORD:?Defina WAHA_DASHBOARD_PASSWORD no arquivo .env}
+      WHATSAPP_HOOK_URL: http://api:5000/chatbot/webhook/
+      WHATSAPP_HOOK_EVENTS: message
+      WHATSAPP_HOOK_HMAC_KEY: ${WAHA_WEBHOOK_SECRET:?Defina WAHA_WEBHOOK_SECRET no arquivo .env}
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: wpp_bot_api
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5000:5000"
+    environment:
+      WAHA_BASE_URL: http://waha:3000
+      WAHA_API_KEY: ${WAHA_API_KEY:?Defina WAHA_API_KEY no arquivo .env}
+      WAHA_SESSION: ${WAHA_SESSION:-default}
+      WEBHOOK_HMAC_SECRET: ${WAHA_WEBHOOK_SECRET:?Defina WAHA_WEBHOOK_SECRET no arquivo .env}
+      COMPANY_NAME: ${COMPANY_NAME:-Minha empresa}
+      COMPANY_DESCRIPTION: ${COMPANY_DESCRIPTION:-Conte aqui o que sua empresa faz.}
+      COMPANY_HOURS: ${COMPANY_HOURS:-Segunda a sexta, das 9h às 18h.}
+      COMPANY_SERVICES: ${COMPANY_SERVICES:-Informe aqui os produtos ou serviços.}
+      # IA (parte 1): sem GROQ_API_KEY o bot responde só com o menu/fallback.
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
+      AI_SYSTEM_PROMPT: ${AI_SYSTEM_PROMPT:-}
+      DATA_DIR: /app/data
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      - waha
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

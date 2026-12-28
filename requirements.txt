@@ -1,0 +1,7 @@
+# Dependências de runtime (só o que o código importa de verdade).
+# As dependências indiretas (Werkzeug, Jinja2, groq etc.) o pip resolve sozinho.
+Flask>=3.0,<4.0
+requests>=2.32,<3.0
+gunicorn>=23.0,<24.0
+langchain-core>=0.3,<2.0
+langchain-groq>=0.2,<2.0
